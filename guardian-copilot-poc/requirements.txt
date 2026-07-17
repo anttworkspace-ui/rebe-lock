@@ -1,0 +1,8 @@
+numpy>=1.26
+onnx>=1.15
+onnxruntime>=1.17
+python-can>=4.3
+PyYAML>=6.0
+pytest>=8.0
+# Edge LLM (tuy chon, cho backend llamacpp):
+# llama-cpp-python>=0.2

@@ -1,0 +1,92 @@
+# GuardianCo-Pilot — toan bo nguong he thong nam o day, khong hardcode trong code.
+# Moi gia tri deu co the calibrate lai theo du lieu Starter Pack ma khong sua code.
+
+perception:
+  fps: 15
+  ear_closed_threshold: 0.21      # duoi nguong = mat nham
+  blink_max_frames: 5             # <=5 frame @15fps (~330ms) = chop mat binh thuong
+  microsleep_frames: 8            # >=8 frame @15fps (~530ms) = microsleep
+  perclos_window: 30
+  perclos_warning: 0.25
+  perclos_critical: 0.40
+  calibration:
+    enabled: true
+    # Moi model co T RIENG — khong dung chung. Fit bang:
+    #   python -m guardian.perception.fit_calibration
+    driver_monitor:
+      temperature: 0.17           # fit tren held-out n=800; ECE 0.275 -> 0.018
+      fitted_on: synthetic_ear_v1
+    object_detector:
+      temperature: 1.0            # CHUA fit: chua co detector that
+      fitted_on: null             # Vong 2: fit lai tren replay video Starter Pack V3
+
+world_model:
+  dt: 0.0667                      # 15 FPS
+  future_horizon_s: 3.0
+  max_track_age_frames: 8         # qua nguong nay thi xoa track
+  association_gate_m: 4.0         # nearest-neighbour gate cho data association
+  kalman:
+    process_noise_pos: 0.01
+    process_noise_vel: 0.05
+    measurement_noise: 0.25
+
+planning:
+  t0: 1.2                         # nguong an toan co ban (s)
+  k_road: 0.6                     # duong uot keo nguong len
+  k_fatigue: 0.8                  # tai xe met keo nguong len
+  k_abs: 0.5                      # ABS suy giam keo nguong len
+  a_max_dry: 7.5                  # m/s^2 tren duong kho
+  d_min: 2.0                      # khoang cach an toan con lai sau khi dung (m)
+  class_priority:                 # nhan TTC threshold theo class (Muc 5.1)
+    person: 1.4
+    animal: 1.0
+    vehicle: 1.2
+    static: 0.8
+  risk_weights:                   # Risk = w_impact*I(a)*urgency*(1+severity) + comfort(a)
+    w_impact: 2.5                 # trong so nang luong va cham con lai
+    w_fatigue: 0.8                # severity: tai xe met -> hau qua nang hon
+    w_road: 0.5                   # severity: duong uot
+    w_health: 0.4                 # severity: ABS yeu
+    tau_s: 3.0                    # urgency = exp(-TTC/tau); xa thi khong can hanh dong
+    uncertainty_coeff: 0.1        # phat khi KHONG hanh dong ma vi tri con mo ho
+    rear_end_penalty: 0.25        # phanh gap ma van khong tranh duoc -> rui ro bi tong sau
+  driver_reaction:
+    reaction_time_s: 1.2          # duoi nguong nay canh bao vo dung: nguoi khong kip phan ung
+    p_react_base: 0.7             # xac suat tai xe tinh tao phan ung kip khi duoc canh bao
+  action_cost:                    # chi phi tu than cua moi hanh dong (comfort penalty)
+    NONE: 0.0
+    GRADUATED_WARNING: 0.15
+    PARTIAL_BRAKE_HORN: 0.55
+    FULL_BRAKE: 0.75
+
+safety_kernel:
+  confidence_floor: 0.65          # duoi nguong nay khong auto-brake (R5)
+  emergency_ttc_ratio: 0.5        # R1: TTC < ratio * Tsafe -> Emergency
+  camera_lost_tsafe_multiplier: 1.5   # R4
+  abs_capability:                 # R2: tran brake intensity theo suc khoe ABS
+    healthy: 1.0
+    degraded: 0.55
+    fault: 0.30
+  arbitration:                    # bat bien, khong cau hinh duoc tu tang AI
+    - EMERGENCY
+    - HUMAN_OVERRIDE
+    - PLANNING
+    - COMFORT
+
+vehicle:
+  can:
+    channel: guardian_vcan
+    interface: virtual            # doi sang "socketcan" + channel "vcan0" cho TC397 lab
+    cmd_id: 0x2A0
+    telemetry_id: 0x1A0
+
+reasoning:
+  backend: template               # "llamacpp" khi co file GGUF
+  model_path: null                # vd: models/phi-3-mini-4k-instruct-q4.gguf
+  slow_path_budget_ms: 2000
+
+model_registry:                   # traceability: model nao dang chay tren xe
+  perception:
+    name: guardian_drowsiness_cnn
+    version: v0.1.0
+    path: models/drowsiness_cnn.onnx
